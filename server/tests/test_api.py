@@ -1,5 +1,6 @@
 import importlib
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 
@@ -223,3 +224,54 @@ def test_worker_cannot_claim_same_task_twice_or_overwrite_review_result(tmp_path
         current = client.get("/tasks?agent=NOVA", headers=headers()).json()[0]
         assert current["result"] == "first proposal"
         assert current["status"] == "needs_review"
+
+
+
+def test_blank_prompt_is_rejected(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        response = client.post(
+            "/tasks", headers=headers(),
+            json={"agent": "NOVA", "prompt": "   \n  "},
+        )
+    assert response.status_code == 422
+
+
+def test_concurrent_workers_claim_each_stage_only_once(tmp_path, monkeypatch):
+    module, client = make_client(tmp_path, monkeypatch)
+    with client:
+        created = client.post(
+            "/tasks", headers=headers(),
+            json={"agent": "NOVA", "prompt": "Prepare a concurrency-safe patch"},
+        ).json()
+        task_id = created["id"]
+
+        # Call the endpoint function concurrently against the same SQLite DB.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            queued_claims = list(pool.map(
+                lambda _: module.worker_next("NOVA", "test-secret"),
+                range(8),
+            ))
+        successful_queued = [item["task"] for item in queued_claims if item["task"]]
+        assert len(successful_queued) == 1
+        assert successful_queued[0]["id"] == task_id
+
+        result = client.post(
+            f"/worker/tasks/{task_id}/result", headers=headers(),
+            json={"result": "proposal", "needs_review": True},
+        )
+        assert result.status_code == 200
+        decision = client.post(
+            f"/tasks/{task_id}/decision", headers=headers(),
+            json={"decision": "approve"},
+        )
+        assert decision.status_code == 200
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            approved_claims = list(pool.map(
+                lambda _: module.worker_approved("NOVA", "test-secret"),
+                range(8),
+            ))
+        successful_approved = [item["task"] for item in approved_claims if item["task"]]
+        assert len(successful_approved) == 1
+        assert successful_approved[0]["id"] == task_id
