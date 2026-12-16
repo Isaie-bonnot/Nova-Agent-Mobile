@@ -3,19 +3,25 @@ from __future__ import annotations
 import os
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, validator
 
 APP_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("NOVA_AGENT_DB", APP_DIR / "nova_agent.sqlite3"))
 API_TOKEN = os.getenv("NOVA_AGENT_TOKEN", "")
 AGENTS = ("NOVA", "NOVAOS")
 
-app = FastAPI(title="Nova Agent API", version="0.2.0")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Nova Agent API", version="0.2.0", lifespan=lifespan)
 
 
 @contextmanager
@@ -52,11 +58,6 @@ def init_db():
                       (agent, "offline", "run"))
 
 
-@app.on_event("startup")
-def startup():
-    init_db()
-
-
 def authorize(x_agent_token: str | None):
     if not API_TOKEN:
         raise HTTPException(503, "Serveur non configuré : définis NOVA_AGENT_TOKEN.")
@@ -72,6 +73,13 @@ def valid_agent(agent: str):
 class TaskCreate(BaseModel):
     agent: Literal["NOVA", "NOVAOS"]
     prompt: str = Field(min_length=1, max_length=8000)
+
+    @validator("prompt")
+    def prompt_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("La consigne ne peut pas être vide.")
+        return value
 
 
 class Control(BaseModel):
