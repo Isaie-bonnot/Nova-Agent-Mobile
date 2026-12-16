@@ -8,6 +8,7 @@ import argparse
 import os
 import time
 import requests
+from ai_client import generate_plan
 
 
 def main():
@@ -42,13 +43,15 @@ def main():
                 time.sleep(2)
                 continue
 
-            # Safe first milestone: acknowledge and surface the task for review.
-            # No repository write or command execution occurs in this transport worker.
-            message = (
-                f"Tâche reçue par le worker {args.agent}. "
-                "Le moteur d'exécution de code n'est pas encore activé ; "
-                "aucun fichier du dépôt n'a été modifié."
-            )
+            # AI can analyze and plan, but cannot access or modify repositories.
+            try:
+                message = generate_plan(args.agent, task["prompt"])
+            except Exception as exc:
+                message = (
+                    f"Échec de l'analyse IA ({type(exc).__name__}). "
+                    "Vérifie la configuration du fournisseur et réessaie. "
+                    "Aucun fichier du dépôt n'a été modifié."
+                )
             result = session.post(
                 f"{base}/worker/tasks/{task['id']}/result",
                 json={"result": message, "needs_review": True},
