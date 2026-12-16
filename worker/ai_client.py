@@ -77,7 +77,10 @@ def generate_plan(agent: str, prompt: str, repository_context: str = "") -> str:
 def generate_patch_proposal(agent: str, prompt: str, repository_context: str = "") -> str:
     """Return a validated JSON patch proposal as text; never writes to disk."""
     import json
-    from patch_proposal import validate_proposal
+    try:
+        from .patch_proposal import validate_proposal
+    except ImportError:
+        from patch_proposal import validate_proposal
 
     content = _request_content(agent, prompt, repository_context)
     proposal = validate_proposal(content)
