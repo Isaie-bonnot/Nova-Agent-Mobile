@@ -1,7 +1,8 @@
 """Read-only context loader for the two explicitly configured project repositories.
 
 Only fixed repository URLs are accepted. Git is invoked with argument arrays,
-never through a shell. The loader reads files from HEAD and never edits a repo.
+never through a shell. The loader reads selected text files from HEAD and never
+edits a repo. Potentially sensitive paths are excluded before content is read.
 """
 import os
 import subprocess
@@ -13,12 +14,37 @@ REPOSITORIES = {
 }
 TEXT_SUFFIXES = {
     ".md", ".txt", ".py", ".c", ".h", ".cpp", ".hpp", ".rs", ".toml",
-    ".yaml", ".yml", ".json", ".nova", ".asm", ".s", ".sh", ".bat",
-    ".ps1", ".ini", ".cfg",
+    ".yaml", ".yml", ".nova", ".asm", ".s", ".sh", ".bat", ".ps1",
+}
+SENSITIVE_NAMES = {
+    ".env", "credentials", "secrets", "secret", "token", "tokens",
+    "id_rsa", "id_ed25519", "known_hosts", "authorized_keys",
+    "keystore", "truststore", "config", "settings",
+}
+SENSITIVE_PARTS = {
+    ".git", ".ssh", ".aws", ".azure", ".config", "secrets", "credentials",
+    "certificates", "private",
 }
 MAX_FILES = 18
 MAX_FILE_CHARS = 3500
 MAX_CONTEXT_CHARS = 18000
+
+
+def _is_safe_text_path(path: str) -> bool:
+    """Reject hidden, credential-like and configuration paths conservatively."""
+    candidate = Path(path)
+    parts = [part.lower() for part in candidate.parts]
+    name = candidate.name.lower()
+    stem = candidate.stem.lower()
+    if any(part in SENSITIVE_PARTS or part.startswith(".env") for part in parts):
+        return False
+    if name in SENSITIVE_NAMES or stem in SENSITIVE_NAMES:
+        return False
+    if any(marker in name for marker in ("secret", "credential", "password", "token", "private")):
+        return False
+    if candidate.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".crt"}:
+        return False
+    return candidate.suffix.lower() in TEXT_SUFFIXES
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -59,13 +85,13 @@ def load_repository_context(agent: str, workspace: str | None = None) -> str:
 
     def priority(path: str) -> tuple[int, str]:
         name = Path(path).name.lower()
+        if not _is_safe_text_path(path):
+            return (9, path)
         if name in {"readme.md", "architecture.md", "roadmap.md", "contributing.md", "makefile"}:
             return (0, path)
-        if path.lower().startswith(("docs/", "doc/")) and Path(path).suffix.lower() in TEXT_SUFFIXES:
+        if path.lower().startswith(("docs/", "doc/")):
             return (1, path)
-        if Path(path).suffix.lower() in TEXT_SUFFIXES:
-            return (2, path)
-        return (9, path)
+        return (2, path)
 
     selected = [p for p in sorted(paths, key=priority) if priority(p)[0] < 9][:MAX_FILES]
     chunks = [f"Dépôt {agent}, révision {revision}. Lecture seule depuis HEAD."]
