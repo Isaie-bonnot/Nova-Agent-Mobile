@@ -27,4 +27,4 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q server worker
       - name: Run API tests
-        run: python -m pytest -q server/tests
+        run: python -m pytest -q server/tests worker/tests
