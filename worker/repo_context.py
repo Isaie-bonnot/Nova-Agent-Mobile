@@ -14,7 +14,7 @@ REPOSITORIES = {
 TEXT_SUFFIXES = {
     ".md", ".txt", ".py", ".c", ".h", ".cpp", ".hpp", ".rs", ".toml",
     ".yaml", ".yml", ".json", ".nova", ".asm", ".s", ".sh", ".bat",
-    ".ps1", ".ini", ".cfg", ". Makefile",
+    ".ps1", ".ini", ".cfg",
 }
 MAX_FILES = 18
 MAX_FILE_CHARS = 3500
@@ -59,7 +59,7 @@ def load_repository_context(agent: str, workspace: str | None = None) -> str:
 
     def priority(path: str) -> tuple[int, str]:
         name = Path(path).name.lower()
-        if name in {"readme.md", "architecture.md", "roadmap.md", "contributing.md"}:
+        if name in {"readme.md", "architecture.md", "roadmap.md", "contributing.md", "makefile"}:
             return (0, path)
         if path.lower().startswith(("docs/", "doc/")) and Path(path).suffix.lower() in TEXT_SUFFIXES:
             return (1, path)
