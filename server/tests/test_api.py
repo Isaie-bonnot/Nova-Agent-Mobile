@@ -136,3 +136,57 @@ def test_decision_only_allowed_for_pending_review_and_retry_clears_result(tmp_pa
         task = client.get("/tasks?agent=NOVA", headers=headers()).json()[0]
         assert task["status"] == "queued"
         assert task["result"] is None
+
+
+def test_approved_task_waits_while_paused_and_records_apply_failure(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        created = client.post(
+            "/tasks", headers=headers(),
+            json={"agent": "NOVAOS", "prompt": "Prepare a safe boot patch"},
+        ).json()
+        task_id = created["id"]
+
+        client.get("/worker/NOVAOS/next", headers=headers())
+        client.post(
+            f"/worker/tasks/{task_id}/result", headers=headers(),
+            json={"result": "validated proposal", "needs_review": True},
+        )
+        approved = client.post(
+            f"/tasks/{task_id}/decision", headers=headers(),
+            json={"decision": "approve"},
+        )
+        assert approved.json()["status"] == "approved"
+
+        client.post(
+            "/agents/NOVAOS/control", headers=headers(),
+            json={"status": "pause"},
+        )
+        blocked = client.get("/worker/NOVAOS/approved", headers=headers()).json()
+        assert blocked["task"] is None
+        assert blocked["control"] == "pause"
+
+        client.post(
+            "/agents/NOVAOS/control", headers=headers(),
+            json={"status": "run"},
+        )
+        claimed = client.get("/worker/NOVAOS/approved", headers=headers()).json()
+        assert claimed["task"]["id"] == task_id
+        assert claimed["task"]["status"] == "applying"
+
+        failed = client.post(
+            f"/worker/tasks/{task_id}/applied", headers=headers(),
+            json={"result": "Application refused: repository not clean.", "success": False},
+        )
+        assert failed.status_code == 200
+        assert failed.json()["status"] == "apply_failed"
+
+        current = client.get("/tasks?agent=NOVAOS", headers=headers()).json()[0]
+        assert current["status"] == "apply_failed"
+        assert "repository not clean" in current["result"]
+
+        duplicate = client.post(
+            f"/worker/tasks/{task_id}/applied", headers=headers(),
+            json={"result": "duplicate report", "success": True},
+        )
+        assert duplicate.status_code == 409
