@@ -196,7 +196,7 @@ class _AgentHomeState extends State<AgentHome> {
       child: ExpansionTile(
         tilePadding: const EdgeInsets.symmetric(horizontal: 12),
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        title: Text('Tâche #\${t['id']}',
+        title: Text('Tâche #${t['id']}',
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text((t['prompt'] ?? '').toString(),
             maxLines: 2, overflow: TextOverflow.ellipsis,
