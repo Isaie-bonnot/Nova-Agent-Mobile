@@ -61,8 +61,10 @@ def validate_proposal(raw: str) -> dict:
         lines = diff.splitlines()
         if len(lines) < 3 or lines[0] != f"--- a/{path}" or lines[1] != f"+++ b/{path}":
             raise ValueError(f"En-têtes de diff incohérents pour {path}.")
-        if "git binary patch" in diff.lower() or "\x00" in diff:
-            raise ValueError("Les diffs binaires ne sont pas acceptés.")
+        lowered = diff.lower()
+        forbidden_markers = ("git binary patch", "diff --git ", "index ", "old mode ", "new mode ", "new file mode ", "deleted file mode ", "rename from ", "rename to ", "copy from ", "copy to ", "similarity index ", "dissimilarity index ")
+        if "\x00" in diff or any(marker in lowered for marker in forbidden_markers):
+            raise ValueError("Seuls les diffs texte simples sont acceptés (pas de mode, renommage ou binaire).")
         checked.append({"path": path, "diff": diff, "reason": reason})
     return {"summary": summary.strip(), "files": checked, "tests": tests, "risks": risks,
             "status": "needs_human_review", "applied": False}
