@@ -3,6 +3,7 @@
 No upstream push, main-branch change, or shell command execution occurs here.
 """
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -103,6 +104,7 @@ def apply_proposal_in_worktree(
 
 
 def apply_approved_task(agent: str, task_id: int, raw_proposal: str) -> dict:
-    repo = _clone_or_validate(agent, Path.home() / ".nova-agent" / "workspaces")
-    root = Path.home() / ".nova-agent" / "approved-worktrees"
+    workspace = Path(os.getenv("NOVA_AGENT_WORKSPACE", str(Path.home() / ".nova-agent" / "workspaces"))).expanduser()
+    repo = _clone_or_validate(agent, workspace)
+    root = Path(os.getenv("NOVA_AGENT_APPROVED_WORKTREES", str(Path.home() / ".nova-agent" / "approved-worktrees"))).expanduser()
     return apply_proposal_in_worktree(repo, agent, task_id, raw_proposal, root)
