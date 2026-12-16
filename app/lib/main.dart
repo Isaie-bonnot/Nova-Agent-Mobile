@@ -150,7 +150,7 @@ class _AgentHomeState extends State<AgentHome> {
           if(pending.isNotEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('VALIDATIONS EN ATTENTE',style:TextStyle(color:Colors.amber,fontWeight:FontWeight.bold))),
           ...pending.map((t)=>reviewCard(t)),
           if(tasks.isNotEmpty) const Padding(padding:EdgeInsets.only(top:12,bottom:6),child:Text('ACTIVITÉ RÉCENTE',style:TextStyle(color:Colors.white54,fontWeight:FontWeight.bold,fontSize:11))),
-          ...tasks.take(6).map((t)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('Tâche #${t['id']}'),subtitle:Text((t['prompt']??'').toString(),maxLines:1,overflow:TextOverflow.ellipsis),trailing:Text((t['status']??'').toString(),style:const TextStyle(fontSize:10,color:Colors.white54))))
+          ...tasks.take(10).map((t)=>taskActivityCard(t))
         ]))),
         SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,10),child:Row(children:[
           Expanded(child:TextField(controller:input,minLines:1,maxLines:4,onSubmitted:(_)=>send(),decoration:InputDecoration(hintText:'Écrire à $agent...',filled:true,fillColor:const Color(0xFF111A2B),border:OutlineInputBorder(borderRadius:BorderRadius.circular(18))))),
@@ -183,17 +183,134 @@ class _AgentHomeState extends State<AgentHome> {
         ])));
   }
 
+
+  Widget taskActivityCard(dynamic t) {
+    final status = (t['status'] ?? 'inconnu').toString();
+    final result = (t['result'] ?? '').toString();
+    final applied = status == 'applied_local' || status == 'apply_failed';
+    final color = status == 'applied_local' ? Colors.greenAccent
+        : status == 'apply_failed' ? Colors.redAccent
+        : status == 'applying' ? Colors.amber : Colors.white54;
+    return Card(
+      color: const Color(0xFF111A2B),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        title: Text('Tâche #${t['id']}',
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        subtitle: Text((t['prompt'] ?? '').toString(),
+            maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Colors.white60)),
+        trailing: Text(status, style: TextStyle(fontSize: 10, color: color)),
+        children: [
+          if (applied) ...[
+            Row(children: [
+              Icon(status == 'applied_local' ? Icons.check_circle : Icons.error,
+                  size: 16, color: color),
+              const SizedBox(width: 6),
+              Expanded(child: Text(status == 'applied_local'
+                  ? 'Patch appliqué dans une branche locale isolée.'
+                  : 'Application impossible : consulte le détail ci-dessous.',
+                  style: TextStyle(fontSize: 11, color: color))),
+            ]),
+            const SizedBox(height: 8),
+          ],
+          if (result.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: const Color(0xFF080D18),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: SelectableText(result,
+                  style: const TextStyle(fontSize: 11, height: 1.4)),
+            )
+          else
+            const Text('Aucun résultat détaillé pour le moment.',
+                style: TextStyle(fontSize: 11, color: Colors.white54)),
+        ],
+      ),
+    );
+  }
+
   Widget reviewCard(dynamic t) {
-    final id=t['id'] as int;
-    return Card(color:const Color(0xFF201D19),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Tâche #$id',style:const TextStyle(color:Colors.amber,fontWeight:FontWeight.bold)),
-      const SizedBox(height:6),Text((t['result']??'Proposition à examiner').toString(),maxLines:5,overflow:TextOverflow.ellipsis),
-      const SizedBox(height:8),Wrap(spacing:6,children:[
-        FilledButton(onPressed:()=>decide(id,'approve'),child:const Text('Valider')),
-        OutlinedButton(onPressed:()=>decide(id,'reject'),child:const Text('Refuser')),
-        TextButton(onPressed:()=>decide(id,'retry'),child:const Text('Réessayer'))
-      ])
-    ])));
+    final id = t['id'] as int;
+    final raw = (t['result'] ?? '').toString();
+    Map<String, dynamic>? proposal;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['status'] == 'needs_human_review' && decoded['files'] is List) {
+        proposal = Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+
+    final files = (proposal?['files'] as List?) ?? const [];
+    final risks = (proposal?['risks'] as List?) ?? const [];
+    final canApprove = proposal != null && files.isNotEmpty;
+    return Card(
+      color: const Color(0xFF201D19),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tâche #$id', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          if (proposal == null)
+            SelectableText(raw.isEmpty ? 'Proposition à examiner' : raw)
+          else if (files.isEmpty)
+            const Text(
+              'Aucun patch exploitable à approuver. Consulte les risques ou relance la tâche.',
+              style: TextStyle(color: Colors.amber, fontSize: 12),
+            )
+          else ...[
+            Text((proposal['summary'] ?? 'Proposition sans résumé').toString(),
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text('${files.length} fichier(s) proposé(s)',
+                style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            ...files.map((entry) {
+              final file = entry is Map ? entry : const {};
+              return ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text((file['path'] ?? 'Fichier inconnu').toString(),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                subtitle: Text((file['reason'] ?? '').toString(),
+                    style: const TextStyle(fontSize: 11)),
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A101B),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: SelectableText((file['diff'] ?? '').toString(),
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 10)),
+                  ),
+                ],
+              );
+            }),
+            if (risks.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              const Text('Risques à vérifier', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.w600)),
+              ...risks.map((risk) => Text('• $risk', style: const TextStyle(fontSize: 11))),
+            ],
+          ],
+          const SizedBox(height: 6),
+          const Text('Après approbation, le worker applique le patch dans une branche locale isolée. Aucun push GitHub n’est effectué.',
+              style: TextStyle(color: Colors.white54, fontSize: 10)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, children: [
+            FilledButton(
+              onPressed: canApprove ? () => decide(id, 'approve') : null,
+              child: const Text('Approuver'),
+            ),
+            OutlinedButton(onPressed: () => decide(id, 'reject'), child: const Text('Refuser')),
+            TextButton(onPressed: () => decide(id, 'retry'), child: const Text('Réessayer')),
+          ]),
+        ]),
+      ),
+    );
   }
 }
 
