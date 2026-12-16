@@ -247,6 +247,7 @@ class _AgentHomeState extends State<AgentHome> {
 
     final files = (proposal?['files'] as List?) ?? const [];
     final risks = (proposal?['risks'] as List?) ?? const [];
+    final canApprove = proposal != null && files.isNotEmpty;
     return Card(
       color: const Color(0xFF201D19),
       child: Padding(
@@ -256,6 +257,11 @@ class _AgentHomeState extends State<AgentHome> {
           const SizedBox(height: 6),
           if (proposal == null)
             SelectableText(raw.isEmpty ? 'Proposition à examiner' : raw)
+          else if (files.isEmpty)
+            const Text(
+              'Aucun patch exploitable à approuver. Consulte les risques ou relance la tâche.',
+              style: TextStyle(color: Colors.amber, fontSize: 12),
+            )
           else ...[
             Text((proposal['summary'] ?? 'Proposition sans résumé').toString(),
                 style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -295,7 +301,10 @@ class _AgentHomeState extends State<AgentHome> {
               style: TextStyle(color: Colors.white54, fontSize: 10)),
           const SizedBox(height: 8),
           Wrap(spacing: 6, children: [
-            FilledButton(onPressed: () => decide(id, 'approve'), child: const Text('Approuver')),
+            FilledButton(
+              onPressed: canApprove ? () => decide(id, 'approve') : null,
+              child: const Text('Approuver'),
+            ),
             OutlinedButton(onPressed: () => decide(id, 'reject'), child: const Text('Refuser')),
             TextButton(onPressed: () => decide(id, 'retry'), child: const Text('Réessayer')),
           ]),
