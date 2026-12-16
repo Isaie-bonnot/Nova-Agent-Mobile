@@ -30,10 +30,8 @@ def main():
                               json={"status": "idle"}, timeout=10)
             hb.raise_for_status()
             state = hb.json()
-            if state["control"] == "stop":
-                print(f"[{args.agent}] stopped by server")
-                break
-            if state["control"] == "pause":
+            if state["control"] in ("pause", "stop"):
+                # Keep the process alive so Resume can reactivate it.
                 time.sleep(3)
                 continue
 
