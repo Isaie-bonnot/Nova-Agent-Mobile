@@ -275,3 +275,13 @@ def test_concurrent_workers_claim_each_stage_only_once(tmp_path, monkeypatch):
         successful_approved = [item["task"] for item in approved_claims if item["task"]]
         assert len(successful_approved) == 1
         assert successful_approved[0]["id"] == task_id
+
+
+
+def test_private_routes_fail_closed_without_server_token(tmp_path, monkeypatch):
+    module, client = make_client(tmp_path, monkeypatch)
+    monkeypatch.setattr(module, "API_TOKEN", "")
+    with client:
+        response = client.get("/agents")
+    assert response.status_code == 503
+    assert "NOVA_AGENT_TOKEN" in response.json()["detail"]
