@@ -25,7 +25,7 @@ def test_valid_patch_is_returned_for_review_only():
 
 @pytest.mark.parametrize("path", [
     "../outside.py", "/etc/passwd", ".env", ".env.production",
-    "secrets/token.txt", "config/private.key", "src/passwords.md",
+    "secrets/token.txt", "config/private.key", "config.json", "settings.yaml", "src/passwords.md",
 ])
 def test_unsafe_paths_are_rejected(path):
     item = payload()
