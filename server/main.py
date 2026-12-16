@@ -15,7 +15,7 @@ DB_PATH = Path(os.getenv("NOVA_AGENT_DB", APP_DIR / "nova_agent.sqlite3"))
 API_TOKEN = os.getenv("NOVA_AGENT_TOKEN", "")
 AGENTS = ("NOVA", "NOVAOS")
 
-app = FastAPI(title="Nova Agent API", version="0.1.0")
+app = FastAPI(title="Nova Agent API", version="0.2.0")
 
 
 @contextmanager
@@ -91,9 +91,14 @@ class WorkerResult(BaseModel):
     needs_review: bool = True
 
 
+class ApplyResult(BaseModel):
+    result: str = Field(min_length=1, max_length=12000)
+    success: bool
+
+
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "Nova Agent API", "version": "0.1.0"}
+    return {"ok": True, "service": "Nova Agent API", "version": "0.2.0"}
 
 
 @app.get("/agents")
@@ -160,15 +165,17 @@ def decide_task(task_id: int, payload: Decision,
         task = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
         if not task:
             raise HTTPException(404, "Tâche introuvable.")
+        if task["status"] != "needs_review":
+            raise HTTPException(409, "Cette tâche n'attend pas de décision.")
         status = {"approve": "approved", "reject": "rejected", "retry": "queued"}[payload.decision]
-        c.execute("UPDATE tasks SET status=?,updated_at=? WHERE id=?",
-                  (status, time.time(), task_id))
+        result = task["result"] if payload.decision != "retry" else None
+        c.execute("UPDATE tasks SET status=?,result=?,updated_at=? WHERE id=?",
+                  (status, result, time.time(), task_id))
         c.execute("INSERT INTO messages(agent,role,content,created_at) VALUES(?,?,?,?)",
                   (task["agent"], "system", f"Tâche #{task_id} : {payload.decision}", time.time()))
     return {"id": task_id, "status": status}
 
 
-# Worker endpoints: workers authenticate with the same private token.
 @app.post("/worker/{agent}/heartbeat")
 def worker_heartbeat(agent: str, payload: WorkerHeartbeat,
                      x_agent_token: str | None = Header(default=None)):
@@ -197,14 +204,56 @@ def worker_next(agent: str, x_agent_token: str | None = Header(default=None)):
         if not task:
             return {"task": None, "control": "run"}
         now = time.time()
-        c.execute("UPDATE tasks SET status='working',updated_at=? WHERE id=?",
-                  (now, task["id"]))
-        c.execute("UPDATE agents SET status='working',last_seen=? WHERE id=?",
-                  (now, agent))
+        c.execute("UPDATE tasks SET status='working',updated_at=? WHERE id=?", (now, task["id"]))
+        c.execute("UPDATE agents SET status='working',last_seen=? WHERE id=?", (now, agent))
         claimed = dict(task)
         claimed["status"] = "working"
         claimed["updated_at"] = now
         return {"task": claimed, "control": "run"}
+
+
+@app.get("/worker/{agent}/approved")
+def worker_approved(agent: str, x_agent_token: str | None = Header(default=None)):
+    """Atomically claim one task explicitly approved by a human."""
+    authorize(x_agent_token)
+    valid_agent(agent)
+    with db() as c:
+        state = c.execute("SELECT control FROM agents WHERE id=?", (agent,)).fetchone()
+        if state["control"] != "run":
+            return {"task": None, "control": state["control"]}
+        task = c.execute("SELECT * FROM tasks WHERE agent=? AND status='approved' ORDER BY id LIMIT 1",
+                         (agent,)).fetchone()
+        if not task:
+            return {"task": None, "control": "run"}
+        now = time.time()
+        changed = c.execute("UPDATE tasks SET status='applying',updated_at=? WHERE id=? AND status='approved'",
+                            (now, task["id"])).rowcount
+        if not changed:
+            return {"task": None, "control": "run"}
+        claimed = dict(task)
+        claimed["status"] = "applying"
+        return {"task": claimed, "control": "run"}
+
+
+@app.post("/worker/tasks/{task_id}/applied")
+def worker_apply_result(task_id: int, payload: ApplyResult,
+                        x_agent_token: str | None = Header(default=None)):
+    authorize(x_agent_token)
+    with db() as c:
+        task = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if not task:
+            raise HTTPException(404, "Tâche introuvable.")
+        if task["status"] != "applying":
+            raise HTTPException(409, "La tâche n'est pas en cours d'application.")
+        status = "applied_local" if payload.success else "apply_failed"
+        now = time.time()
+        c.execute("UPDATE tasks SET status=?,result=?,updated_at=? WHERE id=?",
+                  (status, payload.result, now, task_id))
+        c.execute("UPDATE agents SET status='idle',last_seen=? WHERE id=?",
+                  (now, task["agent"]))
+        c.execute("INSERT INTO messages(agent,role,content,created_at) VALUES(?,?,?,?)",
+                  (task["agent"], "assistant", payload.result, now))
+    return {"id": task_id, "status": status}
 
 
 @app.post("/worker/tasks/{task_id}/result")
