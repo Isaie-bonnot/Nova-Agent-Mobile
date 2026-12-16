@@ -23,6 +23,19 @@ def _git(repo: Path, *args: str, input_text: str | None = None) -> str:
     return result.stdout.strip()
 
 
+def _reject_symlink_path(root: Path, relative_path: str) -> None:
+    """Refuse any existing symlink component to prevent writes outside the worktree."""
+    current = root.resolve()
+    for part in Path(relative_path).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"Chemin contenant un lien symbolique refusé : {relative_path}")
+    try:
+        current.resolve(strict=False).relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError(f"Chemin sortant du worktree refusé : {relative_path}") from exc
+
+
 def apply_proposal_in_worktree(
     repo: Path, agent: str, task_id: int, raw_proposal: str,
     worktree_root: Path,
@@ -49,6 +62,7 @@ def apply_proposal_in_worktree(
     _git(repo, "worktree", "add", "-b", branch_name, str(target), "HEAD")
     try:
         for item in proposal["files"]:
+            _reject_symlink_path(target, item["path"])
             diff = item["diff"]
             # Git itself parses the unified diff. Ensure it contains exactly
             # one file and that its parsed path matches the validated path.
