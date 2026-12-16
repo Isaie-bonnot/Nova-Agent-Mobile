@@ -81,6 +81,8 @@ def test_patch_cannot_write_through_repository_symlink(tmp_path):
     outside = tmp_path / "outside.py"
     outside.write_text("value = 1\n", encoding="utf-8")
     (repo / "src" / "link.py").symlink_to(outside)
+    git(repo, "add", "src/link.py")
+    git(repo, "commit", "-m", "add symlink fixture")
     diff = (
         "--- a/src/link.py\n+++ b/src/link.py\n"
         "@@ -1 +1 @@\n-value = 1\n+value = 9\n"
