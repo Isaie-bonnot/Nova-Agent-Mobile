@@ -21,6 +21,7 @@ SENSITIVE_NAMES = {
     "id_rsa", "id_ed25519", "known_hosts", "authorized_keys",
     "keystore", "truststore", "config", "settings",
 }
+SAFE_EXTENSIONLESS_NAMES = {"makefile"}
 SENSITIVE_PARTS = {
     ".git", ".ssh", ".aws", ".azure", ".config", "secrets", "credentials",
     "certificates", "private",
@@ -44,7 +45,7 @@ def _is_safe_text_path(path: str) -> bool:
         return False
     if candidate.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".crt"}:
         return False
-    return candidate.suffix.lower() in TEXT_SUFFIXES
+    return name in SAFE_EXTENSIONLESS_NAMES or candidate.suffix.lower() in TEXT_SUFFIXES
 
 
 def _git(repo: Path, *args: str) -> str:
