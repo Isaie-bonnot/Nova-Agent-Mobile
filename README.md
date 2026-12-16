@@ -32,7 +32,7 @@ $env:NOVA_AI_API_KEY = "ta-cle-api"
 $env:NOVA_AI_MODEL = "nom-du-modele"
 ```
 
-La clé reste dans les variables d'environnement du PC et ne doit jamais être commitée dans GitHub. Le fournisseur et le modèle sont interchangeables si le service expose `/chat/completions`.
+La clé reste dans les variables d'environnement du PC et ne doit jamais être commitée dans GitHub. Le fournisseur et le modèle sont interchangeables si le service expose `/chat/completions`. Attention : le contexte de code sélectionné est envoyé à ce fournisseur externe. N'utilise qu'un fournisseur de confiance et ne place jamais de secrets dans les fichiers du projet.
 
 ## Démarrer les deux workers
 Dans deux terminaux séparés, avec le même jeton serveur et la configuration IA :
@@ -42,7 +42,7 @@ python worker/main.py --agent NOVA
 python worker/main.py --agent NOVAOS
 ```
 
-Chaque worker clone ou vérifie uniquement le dépôt qui lui est associé (NOVA ou NovaOS), puis transmet à l'IA un petit contexte de fichiers en lecture seule. Le contexte est limité en taille et provient de la révision locale HEAD.
+Chaque worker clone ou vérifie uniquement le dépôt qui lui est associé (NOVA ou NovaOS), puis transmet à l'IA un petit contexte de fichiers en lecture seule. Les fichiers cachés, configurations usuelles, chemins de secrets et fichiers de clés/certificats sont exclus par filtrage. Le contexte est limité en taille et provient de la révision locale HEAD.
 
 ## État réel
 Cette branche contient une API authentifiée, un stockage SQLite, une file de tâches, des messages, les commandes run/pause/stop, les décisions, deux workers indépendants, un adaptateur IA configurable et des tests automatisés.
