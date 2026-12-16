@@ -174,6 +174,9 @@ def test_approved_task_waits_while_paused_and_records_apply_failure(tmp_path, mo
         assert claimed["task"]["id"] == task_id
         assert claimed["task"]["status"] == "applying"
 
+        duplicate_claim = client.get("/worker/NOVAOS/approved", headers=headers()).json()
+        assert duplicate_claim["task"] is None
+
         failed = client.post(
             f"/worker/tasks/{task_id}/applied", headers=headers(),
             json={"result": "Application refused: repository not clean.", "success": False},
