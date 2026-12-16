@@ -190,3 +190,33 @@ def test_approved_task_waits_while_paused_and_records_apply_failure(tmp_path, mo
             json={"result": "duplicate report", "success": True},
         )
         assert duplicate.status_code == 409
+
+
+def test_worker_cannot_claim_same_task_twice_or_overwrite_review_result(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        created = client.post(
+            "/tasks", headers=headers(),
+            json={"agent": "NOVA", "prompt": "Prepare one proposal"},
+        ).json()
+        task_id = created["id"]
+
+        first = client.get("/worker/NOVA/next", headers=headers()).json()
+        assert first["task"]["id"] == task_id
+        second = client.get("/worker/NOVA/next", headers=headers()).json()
+        assert second["task"] is None
+
+        submitted = client.post(
+            f"/worker/tasks/{task_id}/result", headers=headers(),
+            json={"result": "first proposal", "needs_review": True},
+        )
+        assert submitted.status_code == 200
+
+        stale = client.post(
+            f"/worker/tasks/{task_id}/result", headers=headers(),
+            json={"result": "stale overwrite", "needs_review": True},
+        )
+        assert stale.status_code == 409
+        current = client.get("/tasks?agent=NOVA", headers=headers()).json()[0]
+        assert current["result"] == "first proposal"
+        assert current["status"] == "needs_review"
