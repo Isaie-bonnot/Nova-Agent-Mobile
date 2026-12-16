@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 
 APP_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("NOVA_AGENT_DB", APP_DIR / "nova_agent.sqlite3"))
@@ -74,7 +74,8 @@ class TaskCreate(BaseModel):
     agent: Literal["NOVA", "NOVAOS"]
     prompt: str = Field(min_length=1, max_length=8000)
 
-    @validator("prompt")
+    @field_validator("prompt")
+    @classmethod
     def prompt_must_contain_text(cls, value: str) -> str:
         value = value.strip()
         if not value:
