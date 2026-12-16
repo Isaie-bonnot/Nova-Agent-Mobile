@@ -150,7 +150,7 @@ class _AgentHomeState extends State<AgentHome> {
           if(pending.isNotEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('VALIDATIONS EN ATTENTE',style:TextStyle(color:Colors.amber,fontWeight:FontWeight.bold))),
           ...pending.map((t)=>reviewCard(t)),
           if(tasks.isNotEmpty) const Padding(padding:EdgeInsets.only(top:12,bottom:6),child:Text('ACTIVITÉ RÉCENTE',style:TextStyle(color:Colors.white54,fontWeight:FontWeight.bold,fontSize:11))),
-          ...tasks.take(6).map((t)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('Tâche #${t['id']}'),subtitle:Text((t['prompt']??'').toString(),maxLines:1,overflow:TextOverflow.ellipsis),trailing:Text((t['status']??'').toString(),style:const TextStyle(fontSize:10,color:Colors.white54))))
+          ...tasks.take(10).map((t)=>taskActivityCard(t))
         ]))),
         SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,10),child:Row(children:[
           Expanded(child:TextField(controller:input,minLines:1,maxLines:4,onSubmitted:(_)=>send(),decoration:InputDecoration(hintText:'Écrire à $agent...',filled:true,fillColor:const Color(0xFF111A2B),border:OutlineInputBorder(borderRadius:BorderRadius.circular(18))))),
@@ -181,6 +181,57 @@ class _AgentHomeState extends State<AgentHome> {
           Text(system?'SYSTÈME':mine?'TOI':agent,style:TextStyle(fontSize:9,fontWeight:FontWeight.bold,color:system?Colors.amber:mine?accent:Colors.white54)),
           const SizedBox(height:5),SelectableText((m['content']??'').toString(),style:const TextStyle(fontSize:13,height:1.35))
         ])));
+  }
+
+
+  Widget taskActivityCard(dynamic t) {
+    final status = (t['status'] ?? 'inconnu').toString();
+    final result = (t['result'] ?? '').toString();
+    final applied = status == 'applied_local' || status == 'apply_failed';
+    final color = status == 'applied_local' ? Colors.greenAccent
+        : status == 'apply_failed' ? Colors.redAccent
+        : status == 'applying' ? Colors.amber : Colors.white54;
+    return Card(
+      color: const Color(0xFF111A2B),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        title: Text('Tâche #\${t['id']}',
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        subtitle: Text((t['prompt'] ?? '').toString(),
+            maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Colors.white60)),
+        trailing: Text(status, style: TextStyle(fontSize: 10, color: color)),
+        children: [
+          if (applied) ...[
+            Row(children: [
+              Icon(status == 'applied_local' ? Icons.check_circle : Icons.error,
+                  size: 16, color: color),
+              const SizedBox(width: 6),
+              Expanded(child: Text(status == 'applied_local'
+                  ? 'Patch appliqué dans une branche locale isolée.'
+                  : 'Application impossible : consulte le détail ci-dessous.',
+                  style: TextStyle(fontSize: 11, color: color))),
+            ]),
+            const SizedBox(height: 8),
+          ],
+          if (result.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: const Color(0xFF080D18),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: SelectableText(result,
+                  style: const TextStyle(fontSize: 11, height: 1.4)),
+            )
+          else
+            const Text('Aucun résultat détaillé pour le moment.',
+                style: TextStyle(fontSize: 11, color: Colors.white54)),
+        ],
+      ),
+    );
   }
 
   Widget reviewCard(dynamic t) {
