@@ -184,16 +184,73 @@ class _AgentHomeState extends State<AgentHome> {
   }
 
   Widget reviewCard(dynamic t) {
-    final id=t['id'] as int;
-    return Card(color:const Color(0xFF201D19),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Tâche #$id',style:const TextStyle(color:Colors.amber,fontWeight:FontWeight.bold)),
-      const SizedBox(height:6),Text((t['result']??'Proposition à examiner').toString(),maxLines:5,overflow:TextOverflow.ellipsis),
-      const SizedBox(height:8),Wrap(spacing:6,children:[
-        FilledButton(onPressed:()=>decide(id,'approve'),child:const Text('Valider')),
-        OutlinedButton(onPressed:()=>decide(id,'reject'),child:const Text('Refuser')),
-        TextButton(onPressed:()=>decide(id,'retry'),child:const Text('Réessayer'))
-      ])
-    ])));
+    final id = t['id'] as int;
+    final raw = (t['result'] ?? '').toString();
+    Map<String, dynamic>? proposal;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['status'] == 'needs_human_review' && decoded['files'] is List) {
+        proposal = Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+
+    final files = (proposal?['files'] as List?) ?? const [];
+    final risks = (proposal?['risks'] as List?) ?? const [];
+    return Card(
+      color: const Color(0xFF201D19),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tâche #$id', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          if (proposal == null)
+            SelectableText(raw.isEmpty ? 'Proposition à examiner' : raw)
+          else ...[
+            Text((proposal['summary'] ?? 'Proposition sans résumé').toString(),
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text('${files.length} fichier(s) proposé(s)',
+                style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            ...files.map((entry) {
+              final file = entry is Map ? entry : const {};
+              return ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text((file['path'] ?? 'Fichier inconnu').toString(),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                subtitle: Text((file['reason'] ?? '').toString(),
+                    style: const TextStyle(fontSize: 11)),
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A101B),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: SelectableText((file['diff'] ?? '').toString(),
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 10)),
+                  ),
+                ],
+              );
+            }),
+            if (risks.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              const Text('Risques à vérifier', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.w600)),
+              ...risks.map((risk) => Text('• $risk', style: const TextStyle(fontSize: 11))),
+            ],
+          ],
+          const SizedBox(height: 6),
+          const Text('Approuver ne modifie pas encore le dépôt : aucun patch n’est appliqué.',
+              style: TextStyle(color: Colors.white54, fontSize: 10)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, children: [
+            FilledButton(onPressed: () => decide(id, 'approve'), child: const Text('Approuver')),
+            OutlinedButton(onPressed: () => decide(id, 'reject'), child: const Text('Refuser')),
+            TextButton(onPressed: () => decide(id, 'retry'), child: const Text('Réessayer')),
+          ]),
+        ]),
+      ),
+    );
   }
 }
 
