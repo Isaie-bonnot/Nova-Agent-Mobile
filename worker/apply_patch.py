@@ -6,8 +6,12 @@ import json
 import subprocess
 from pathlib import Path
 
-from repo_context import REPOSITORIES, _clone_or_validate
-from patch_proposal import validate_proposal
+try:
+    from .repo_context import REPOSITORIES, _clone_or_validate
+    from .patch_proposal import validate_proposal
+except ImportError:
+    from repo_context import REPOSITORIES, _clone_or_validate
+    from patch_proposal import validate_proposal
 
 
 def _git(repo: Path, *args: str, input_text: str | None = None) -> str:
