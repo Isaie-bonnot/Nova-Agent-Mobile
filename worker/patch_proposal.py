@@ -15,9 +15,10 @@ def _safe_path(value: str) -> bool:
         return False
     parts = [part.lower() for part in path.parts]
     name = path.name.lower()
+    stem = path.stem.lower()
     if any(part in BLOCKED_PARTS or part.startswith(".env") for part in parts):
         return False
-    if name in BLOCKED_NAMES or name.startswith(".env"):
+    if name in BLOCKED_NAMES or stem in {"config", "settings"} or name.startswith(".env"):
         return False
     if any(word in name for word in ("password", "credential", "secret", "token", "private")):
         return False
