@@ -42,9 +42,9 @@ python worker/main.py --agent NOVA
 python worker/main.py --agent NOVAOS
 ```
 
-Chaque worker peut demander un plan IA pour les tâches de son projet.
+Chaque worker clone ou vérifie uniquement le dépôt qui lui est associé (NOVA ou NovaOS), puis transmet à l'IA un petit contexte de fichiers en lecture seule. Le contexte est limité en taille et provient de la révision locale HEAD.
 
 ## État réel
 Cette branche contient une API authentifiée, un stockage SQLite, une file de tâches, des messages, les commandes run/pause/stop, les décisions, deux workers indépendants, un adaptateur IA configurable et des tests automatisés.
 
-**Limite actuelle :** l'IA analyse les demandes et propose des plans, mais les workers ne lisent pas encore les dépôts NOVA/NovaOS, ne génèrent pas de patchs et n'exécutent aucune commande. Le moteur d'exécution contrôlée, les tests d'intégration plus complets, les notifications push et le déploiement distant restent à développer. Toute modification des dépôts de projets devra passer par une branche et une validation humaine avant fusion.
+**Limite actuelle :** l'IA analyse les demandes avec un contexte de dépôt en lecture seule et propose des plans, mais les workers ne génèrent pas encore de patchs, n'écrivent aucun fichier et n'exécutent aucune commande. Le moteur d'exécution contrôlée, les tests d'intégration plus complets, les notifications push et le déploiement distant restent à développer. Toute modification des dépôts de projets devra passer par une branche et une validation humaine avant fusion.
