@@ -1,0 +1,96 @@
+import importlib
+import sys
+
+from fastapi.testclient import TestClient
+
+
+def make_client(tmp_path, monkeypatch):
+    # Isolate each test from any real server database or token.
+    if "server.main" in sys.modules:
+        del sys.modules["server.main"]
+    module = importlib.import_module("server.main")
+    monkeypatch.setattr(module, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(module, "API_TOKEN", "test-secret")
+    return module, TestClient(module.app)
+
+
+def headers():
+    return {"X-Agent-Token": "test-secret"}
+
+
+def test_health_is_public(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+
+def test_private_routes_require_token(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        response = client.get("/agents")
+    assert response.status_code == 401
+
+
+def test_task_lifecycle_and_agent_isolation(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        created = client.post(
+            "/tasks", headers=headers(),
+            json={"agent": "NOVA", "prompt": "Add a parser test"},
+        )
+        assert created.status_code == 200
+        task_id = created.json()["id"]
+
+        nova_tasks = client.get("/tasks?agent=NOVA", headers=headers()).json()
+        os_tasks = client.get("/tasks?agent=NOVAOS", headers=headers()).json()
+        assert len(nova_tasks) == 1
+        assert os_tasks == []
+
+        claimed = client.get("/worker/NOVA/next", headers=headers()).json()
+        assert claimed["task"]["id"] == task_id
+        assert claimed["task"]["status"] == "working"
+
+        result = client.post(
+            f"/worker/tasks/{task_id}/result", headers=headers(),
+            json={"result": "Patch prepared; waiting for human review.", "needs_review": True},
+        )
+        assert result.status_code == 200
+        assert result.json()["status"] == "needs_review"
+
+        review = client.get("/tasks?agent=NOVA", headers=headers()).json()[0]
+        assert review["status"] == "needs_review"
+        assert review["result"].startswith("Patch prepared")
+
+        decision = client.post(
+            f"/tasks/{task_id}/decision", headers=headers(),
+            json={"decision": "approve"},
+        )
+        assert decision.status_code == 200
+        assert decision.json()["status"] == "approved"
+
+
+def test_pause_blocks_task_claim_until_resumed(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        task = client.post(
+            "/tasks", headers=headers(),
+            json={"agent": "NOVAOS", "prompt": "Inspect boot log"},
+        ).json()
+
+        paused = client.post(
+            "/agents/NOVAOS/control", headers=headers(),
+            json={"status": "pause"},
+        )
+        assert paused.status_code == 200
+        blocked = client.get("/worker/NOVAOS/next", headers=headers()).json()
+        assert blocked["task"] is None
+        assert blocked["control"] == "pause"
+
+        client.post(
+            "/agents/NOVAOS/control", headers=headers(),
+            json={"status": "run"},
+        )
+        resumed = client.get("/worker/NOVAOS/next", headers=headers()).json()
+        assert resumed["task"]["id"] == task["id"]
