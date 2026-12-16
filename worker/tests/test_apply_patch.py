@@ -79,14 +79,14 @@ def test_invalid_or_multi_file_diff_is_rejected_and_worktree_cleaned(tmp_path):
 def test_patch_cannot_write_through_repository_symlink(tmp_path):
     repo = make_repo(tmp_path)
     outside = tmp_path / "outside.py"
-    outside.write_text("value = 1\\n", encoding="utf-8")
+    outside.write_text("value = 1\n", encoding="utf-8")
     (repo / "src" / "link.py").symlink_to(outside)
     diff = (
-        "--- a/src/link.py\\n+++ b/src/link.py\\n"
-        "@@ -1 +1 @@\\n-value = 1\\n+value = 9\\n"
+        "--- a/src/link.py\n+++ b/src/link.py\n"
+        "@@ -1 +1 @@\n-value = 1\n+value = 9\n"
     )
     raw = proposal(diff).replace("src/example.py", "src/link.py")
     with pytest.raises(ValueError, match="lien symbolique"):
         apply_proposal_in_worktree(repo, "NOVA", 44, raw, tmp_path / "worktrees")
-    assert outside.read_text(encoding="utf-8") == "value = 1\\n"
+    assert outside.read_text(encoding="utf-8") == "value = 1\n"
     assert git(repo, "branch", "--show-current") == "main"
