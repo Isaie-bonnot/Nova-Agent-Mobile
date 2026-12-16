@@ -196,11 +196,15 @@ def worker_next(agent: str, x_agent_token: str | None = Header(default=None)):
                          (agent,)).fetchone()
         if not task:
             return {"task": None, "control": "run"}
+        now = time.time()
         c.execute("UPDATE tasks SET status='working',updated_at=? WHERE id=?",
-                  (time.time(), task["id"]))
+                  (now, task["id"]))
         c.execute("UPDATE agents SET status='working',last_seen=? WHERE id=?",
-                  (time.time(), agent))
-        return {"task": dict(task), "control": "run"}
+                  (now, agent))
+        claimed = dict(task)
+        claimed["status"] = "working"
+        claimed["updated_at"] = now
+        return {"task": claimed, "control": "run"}
 
 
 @app.post("/worker/tasks/{task_id}/result")
