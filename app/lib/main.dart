@@ -240,7 +240,7 @@ class _AgentHomeState extends State<AgentHome> {
             ],
           ],
           const SizedBox(height: 6),
-          const Text('Approuver ne modifie pas encore le dépôt : aucun patch n’est appliqué.',
+          const Text('Après approbation, le worker applique le patch dans une branche locale isolée. Aucun push GitHub n’est effectué.',
               style: TextStyle(color: Colors.white54, fontSize: 10)),
           const SizedBox(height: 8),
           Wrap(spacing: 6, children: [
