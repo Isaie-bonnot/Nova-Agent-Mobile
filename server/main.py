@@ -236,18 +236,27 @@ def worker_approved(agent: str, x_agent_token: str | None = Header(default=None)
         state = c.execute("SELECT control FROM agents WHERE id=?", (agent,)).fetchone()
         if state["control"] != "run":
             return {"task": None, "control": state["control"]}
-        task = c.execute("SELECT * FROM tasks WHERE agent=? AND status='approved' ORDER BY id LIMIT 1",
-                         (agent,)).fetchone()
+        now = time.time()
+        # Claim and transition in one statement: two workers must never
+        # receive the same human-approved patch.
+        task = c.execute(
+            """
+            UPDATE tasks
+            SET status='applying', updated_at=?
+            WHERE id=(
+                SELECT t.id FROM tasks AS t
+                JOIN agents AS a ON a.id=t.agent
+                WHERE t.agent=? AND t.status='approved' AND a.control='run'
+                ORDER BY t.id LIMIT 1
+            )
+            AND status='approved'
+            RETURNING *
+            """,
+            (now, agent),
+        ).fetchone()
         if not task:
             return {"task": None, "control": "run"}
-        now = time.time()
-        changed = c.execute("UPDATE tasks SET status='applying',updated_at=? WHERE id=? AND status='approved'",
-                            (now, task["id"])).rowcount
-        if not changed:
-            return {"task": None, "control": "run"}
-        claimed = dict(task)
-        claimed["status"] = "applying"
-        return {"task": claimed, "control": "run"}
+        return {"task": dict(task), "control": "run"}
 
 
 @app.post("/worker/tasks/{task_id}/applied")
