@@ -70,6 +70,18 @@ def test_task_lifecycle_and_agent_isolation(tmp_path, monkeypatch):
         assert decision.status_code == 200
         assert decision.json()["status"] == "approved"
 
+        approved = client.get("/worker/NOVA/approved", headers=headers())
+        assert approved.status_code == 200
+        assert approved.json()["task"]["id"] == task_id
+        assert approved.json()["task"]["status"] == "applying"
+
+        applied = client.post(
+            f"/worker/tasks/{task_id}/applied", headers=headers(),
+            json={"result": "Patch local prêt sur nova-agent/nova-task-1.", "success": True},
+        )
+        assert applied.status_code == 200
+        assert applied.json()["status"] == "applied_local"
+
 
 def test_pause_blocks_task_claim_until_resumed(tmp_path, monkeypatch):
     _, client = make_client(tmp_path, monkeypatch)
@@ -94,3 +106,33 @@ def test_pause_blocks_task_claim_until_resumed(tmp_path, monkeypatch):
         )
         resumed = client.get("/worker/NOVAOS/next", headers=headers()).json()
         assert resumed["task"]["id"] == task["id"]
+
+
+def test_decision_only_allowed_for_pending_review_and_retry_clears_result(tmp_path, monkeypatch):
+    _, client = make_client(tmp_path, monkeypatch)
+    with client:
+        created = client.post(
+            "/tasks", headers=headers(),
+            json={"agent": "NOVA", "prompt": "Prepare a small patch"},
+        ).json()
+        task_id = created["id"]
+
+        invalid = client.post(
+            f"/tasks/{task_id}/decision", headers=headers(),
+            json={"decision": "approve"},
+        )
+        assert invalid.status_code == 409
+
+        client.get(f"/worker/NOVA/next", headers=headers())
+        client.post(
+            f"/worker/tasks/{task_id}/result", headers=headers(),
+            json={"result": "proposal payload", "needs_review": True},
+        )
+        retry = client.post(
+            f"/tasks/{task_id}/decision", headers=headers(),
+            json={"decision": "retry"},
+        )
+        assert retry.status_code == 200
+        task = client.get("/tasks?agent=NOVA", headers=headers()).json()[0]
+        assert task["status"] == "queued"
+        assert task["result"] is None
