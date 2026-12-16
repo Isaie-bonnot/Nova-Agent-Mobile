@@ -10,7 +10,7 @@ def test_missing_provider_configuration_returns_clear_message(monkeypatch):
     message = generate_plan("NOVA", "Ajoute un test")
 
     assert "Agent IA non configuré" in message
-    assert "aucun appel IA" in message
+    assert "aucun appel IA" in message.lower()
 
 
 def test_openai_compatible_provider_returns_plan(monkeypatch):
