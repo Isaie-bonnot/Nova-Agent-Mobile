@@ -46,7 +46,8 @@ def main():
 
             # AI can analyze and plan, but cannot access or modify repositories.
             try:
-                repository_context = load_repository_context(args.agent)\n                message = generate_plan(args.agent, task["prompt"], repository_context)
+                repository_context = load_repository_context(args.agent)
+                message = generate_plan(args.agent, task["prompt"], repository_context)
             except Exception as exc:
                 message = (
                     f"Échec de l'analyse IA ({type(exc).__name__}). "
