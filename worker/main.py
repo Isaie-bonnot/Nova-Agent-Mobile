@@ -1,14 +1,15 @@
-"""Small polling worker for one Nova Agent project.
+"""Polling worker for one Nova Agent project.
 
-This process only transports tasks/results. It deliberately does not execute
-shell commands or edit repositories yet; those capabilities require a separate,
-reviewed executor with an explicit allowlist.
+The worker requests structured patch proposals and sends them for human review.
+It never applies patches, writes project files, or executes commands.
 """
 import argparse
 import os
 import time
+
 import requests
-from ai_client import generate_plan
+
+from ai_client import generate_patch_proposal
 from repo_context import load_repository_context
 
 
@@ -33,7 +34,6 @@ def main():
             hb.raise_for_status()
             state = hb.json()
             if state["control"] in ("pause", "stop"):
-                # Keep the process alive so Resume can reactivate it.
                 time.sleep(3)
                 continue
 
@@ -44,15 +44,13 @@ def main():
                 time.sleep(2)
                 continue
 
-            # AI can analyze and plan, but cannot access or modify repositories.
             try:
                 repository_context = load_repository_context(args.agent)
-                message = generate_plan(args.agent, task["prompt"], repository_context)
+                message = generate_patch_proposal(args.agent, task["prompt"], repository_context)
             except Exception as exc:
                 message = (
-                    f"Échec de l'analyse IA ({type(exc).__name__}). "
-                    "Vérifie la configuration du fournisseur et réessaie. "
-                    "Aucun fichier du dépôt n'a été modifié."
+                    f"Proposition impossible ({type(exc).__name__}) : {exc}\n"
+                    "Aucun patch n'a été appliqué et aucun fichier du projet n'a été modifié."
                 )
             result = session.post(
                 f"{base}/worker/tasks/{task['id']}/result",
@@ -60,7 +58,7 @@ def main():
                 timeout=15,
             )
             result.raise_for_status()
-            print(f"[{args.agent}] task #{task['id']} received and queued for review")
+            print(f"[{args.agent}] task #{task['id']} proposal sent for review")
         except requests.RequestException as exc:
             print(f"[{args.agent}] connection error: {exc}")
             time.sleep(5)
