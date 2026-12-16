@@ -9,6 +9,7 @@ import os
 import time
 import requests
 from ai_client import generate_plan
+from repo_context import load_repository_context
 
 
 def main():
@@ -45,7 +46,7 @@ def main():
 
             # AI can analyze and plan, but cannot access or modify repositories.
             try:
-                message = generate_plan(args.agent, task["prompt"])
+                repository_context = load_repository_context(args.agent)\n                message = generate_plan(args.agent, task["prompt"], repository_context)
             except Exception as exc:
                 message = (
                     f"Échec de l'analyse IA ({type(exc).__name__}). "
