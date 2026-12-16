@@ -271,8 +271,12 @@ def worker_apply_result(task_id: int, payload: ApplyResult,
             raise HTTPException(409, "La tâche n'est pas en cours d'application.")
         status = "applied_local" if payload.success else "apply_failed"
         now = time.time()
-        c.execute("UPDATE tasks SET status=?,result=?,updated_at=? WHERE id=?",
-                  (status, payload.result, now, task_id))
+        changed = c.execute(
+            "UPDATE tasks SET status=?,result=?,updated_at=? WHERE id=? AND status='applying'",
+            (status, payload.result, now, task_id),
+        ).rowcount
+        if not changed:
+            raise HTTPException(409, "La tâche a déjà reçu un résultat d'application.")
         c.execute("UPDATE agents SET status='idle',last_seen=? WHERE id=?",
                   (now, task["agent"]))
         c.execute("INSERT INTO messages(agent,role,content,created_at) VALUES(?,?,?,?)",
@@ -292,8 +296,12 @@ def worker_result(task_id: int, payload: WorkerResult,
             raise HTTPException(409, "La tâche n'est plus en cours de traitement.")
         status = "needs_review" if payload.needs_review else "completed"
         now = time.time()
-        c.execute("UPDATE tasks SET status=?,result=?,updated_at=? WHERE id=?",
-                  (status, payload.result, now, task_id))
+        changed = c.execute(
+            "UPDATE tasks SET status=?,result=?,updated_at=? WHERE id=? AND status='working'",
+            (status, payload.result, now, task_id),
+        ).rowcount
+        if not changed:
+            raise HTTPException(409, "Un autre worker a déjà transmis le résultat.")
         c.execute("UPDATE agents SET status='idle',last_seen=? WHERE id=?",
                   (now, task["agent"]))
         c.execute("INSERT INTO messages(agent,role,content,created_at) VALUES(?,?,?,?)",
