@@ -4,7 +4,7 @@ Ce dépôt contient l'application Android dans `app/`, le serveur dans `server/`
 
 ## Architecture
 - `app/`: client Flutter Android, avec deux espaces séparés NOVA et NOVAOS.
-- `server/`: API FastAPI + base SQLite, authentification par jeton, messages, tâches, contrôles et décisions.
+- `server/`: API FastAPI + base SQLite, authentification par jeton, messages, tâches, contrôles, décisions et suivi de l'application locale des patchs.
 - `worker/`: un processus indépendant par projet.
 
 ## Build APK
@@ -44,7 +44,9 @@ python worker/main.py --agent NOVAOS
 
 Chaque worker clone ou vérifie uniquement le dépôt qui lui est associé (NOVA ou NovaOS), puis transmet à l'IA un petit contexte de fichiers en lecture seule. Les fichiers cachés, configurations usuelles, chemins de secrets et fichiers de clés/certificats sont exclus par filtrage. Le contexte est limité en taille et provient de la révision locale HEAD.
 
+Après une proposition, l'application attend la décision humaine. Si elle est approuvée, le worker crée une branche `nova-agent/<projet>-task-<id>` dans un worktree Git séparé, vérifie le diff avec Git (`apply --numstat` et `apply --check`), puis applique le patch localement. Le dépôt de référence doit être propre et sur `main` ou `master`. Aucun push, aucune fusion, aucun changement de `main` et aucune commande fournie par l'IA ne sont exécutés. Les résultats restent dans le dossier local `~/.nova-agent/approved-worktrees` pour inspection.
+
 ## État réel
 Cette branche contient une API authentifiée, un stockage SQLite, une file de tâches, des messages, les commandes run/pause/stop, les décisions, deux workers indépendants, un adaptateur IA configurable, un validateur de propositions de patchs et des tests automatisés.
 
-**Limite actuelle :** l'IA peut proposer des patchs unifiés structurés. Le validateur contrôle le JSON, les chemins, les en-têtes des diffs et les limites de taille. Les propositions restent en attente de validation humaine : aucun patch n'est appliqué, aucun fichier du projet n'est écrit et aucune commande n'est exécutée. Le moteur d'exécution contrôlée, les tests d'intégration plus complets, les notifications push et le déploiement distant restent à développer. Toute modification des dépôts de projets devra passer par une branche et une validation humaine avant fusion.
+**Limite actuelle :** l'application locale de patchs approuvés est implémentée, mais doit encore être validée par la CI et testée sur les vrais dépôts. Elle ne pousse rien sur GitHub et ne fusionne rien. Les tests d'intégration mobile/serveur, les notifications push et le déploiement distant restent à développer. Toute fusion ou publication doit être faite séparément après inspection humaine.
