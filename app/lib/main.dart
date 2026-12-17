@@ -32,7 +32,17 @@ class _AgentHomeState extends State<AgentHome> {
   String? error;
   Timer? timer;
   Color get accent => agent == 'NOVA' ? const Color(0xFF35B9FF) : const Color(0xFFAA83FF);
-  String get url => baseUrl.replaceFirst(RegExp(r'/+$'), '');
+  String get url => baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+  String? validateServerUrl(String value) {
+    final parsed = Uri.tryParse(value.trim());
+    if (parsed == null || !parsed.hasScheme ||
+        !['http', 'https'].contains(parsed.scheme.toLowerCase()) ||
+        parsed.host.isEmpty || parsed.userInfo.isNotEmpty ||
+        parsed.hasQuery || parsed.hasFragment) {
+      return 'Adresse invalide. Exemple : http://192.168.1.20:8787';
+    }
+    return null;
+  }
   Map<String,String> get headers => {'X-Agent-Token': token, 'Content-Type': 'application/json'};
 
   @override
@@ -51,6 +61,8 @@ class _AgentHomeState extends State<AgentHome> {
   void dispose() { timer?.cancel(); input.dispose(); super.dispose(); }
 
   Future<dynamic> api(String method, String path, {Object? body}) async {
+    final validation = validateServerUrl(url);
+    if (validation != null) throw FormatException(validation);
     final req = http.Request(method, Uri.parse('$url$path'))..headers.addAll(headers);
     if (body != null) req.body = jsonEncode(body);
     final res = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 15)));
@@ -101,7 +113,14 @@ class _AgentHomeState extends State<AgentHome> {
           const SizedBox(height:16), SizedBox(width:double.infinity,child:FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Enregistrer'))),
         ])));
     if(ok==true) {
-      baseUrl=u.text.trim(); token=t.text.trim();
+      final validation = validateServerUrl(u.text);
+      if (validation != null) {
+        u.dispose(); t.dispose();
+        snack(validation);
+        return;
+      }
+      baseUrl=u.text.trim().replaceFirst(RegExp(r'/+$'), '');
+      token=t.text.trim();
       final p=await SharedPreferences.getInstance(); await p.setString('serverUrl',baseUrl); await p.setString('token',token);
       if(mounted) setState((){}); await refresh();
     }
