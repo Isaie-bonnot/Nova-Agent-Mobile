@@ -19,6 +19,12 @@ DB_PATH = Path(os.getenv("NOVA_AGENT_DB", Path(__file__).resolve().parent / "nov
 router = APIRouter(prefix="/continuity", tags=["continuity"])
 
 
+def set_database_path(path: Path):
+    """Use the main API database so all server data shares one configured file."""
+    global DB_PATH
+    DB_PATH = Path(path)
+
+
 def _connect():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15)
