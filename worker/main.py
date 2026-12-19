@@ -12,6 +12,7 @@ import requests
 
 from ai_client import generate_patch_proposal
 from apply_patch import apply_approved_task
+from continuity_context import load_continuity_context
 from repo_context import load_repository_context
 
 
@@ -47,16 +48,16 @@ def main():
                 try:
                     applied = apply_approved_task(args.agent, approved["id"], approved["result"])
                     message = (
-                        "Patch appliqué dans un espace Git local isolé.\n"
-                        f"Branche : {applied['branch']}\n"
-                        f"Fichiers : {', '.join(applied['files'])}\n"
-                        "Aucun push GitHub effectué ; main n'a pas été modifiée.\n"
+                        "Patch appliqué dans un espace Git local isolé.\\n"
+                        f"Branche : {applied['branch']}\\n"
+                        f"Fichiers : {', '.join(applied['files'])}\\n"
+                        "Aucun push GitHub effectué ; main n'a pas été modifiée.\\n"
                         f"Répertoire : {applied['worktree']}"
                     )
                     success = True
                 except Exception as exc:
                     message = (
-                        f"Application refusée ({type(exc).__name__}) : {exc}\n"
+                        f"Application refusée ({type(exc).__name__}) : {exc}\\n"
                         "Aucun push GitHub effectué. Vérifie le dépôt local avant toute nouvelle tentative."
                     )
                     success = False
@@ -78,10 +79,13 @@ def main():
 
             try:
                 repository_context = load_repository_context(args.agent)
-                message = generate_patch_proposal(args.agent, task["prompt"], repository_context)
+                continuity_context = load_continuity_context(base, args.agent, session)
+                message = generate_patch_proposal(
+                    args.agent, task["prompt"], repository_context, continuity_context
+                )
             except Exception as exc:
                 message = (
-                    f"Proposition impossible ({type(exc).__name__}) : {exc}\n"
+                    f"Proposition impossible ({type(exc).__name__}) : {exc}\\n"
                     "Aucun patch n'a été appliqué et aucun fichier du projet n'a été modifié."
                 )
             result = session.post(

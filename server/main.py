@@ -10,6 +10,12 @@ from typing import Literal
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
+from server.continuity import (
+    init_continuity_db,
+    router as continuity_router,
+    set_database_path as set_continuity_database_path,
+)
+
 APP_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("NOVA_AGENT_DB", APP_DIR / "nova_agent.sqlite3"))
 API_TOKEN = os.getenv("NOVA_AGENT_TOKEN", "")
@@ -18,10 +24,13 @@ AGENTS = ("NOVA", "NOVAOS")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    set_continuity_database_path(DB_PATH)
+    init_continuity_db()
     yield
 
 
 app = FastAPI(title="Nova Agent API", version="0.2.0", lifespan=lifespan)
+app.include_router(continuity_router)
 
 
 @contextmanager
