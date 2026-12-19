@@ -104,3 +104,41 @@ def test_invalid_ai_patch_is_rejected(monkeypatch):
     monkeypatch.setattr("worker.ai_client.requests.post", lambda *a, **k: FakeResponse())
     with pytest.raises(ValueError, match="JSON brut"):
         generate_patch_proposal("NOVA", "Test")
+
+
+def test_continuity_context_is_injected_as_untrusted_project_reference(monkeypatch):
+    monkeypatch.setenv("NOVA_AI_BASE_URL", "https://provider.example/v1")
+    monkeypatch.setenv("NOVA_AI_API_KEY", "test-secret")
+    monkeypatch.setenv("NOVA_AI_MODEL", "test-model")
+    answer = {
+        "summary": "Contexte conservé.",
+        "files": [],
+        "tests": [],
+        "risks": [],
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps(answer)}}]}
+
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr("worker.ai_client.requests.post", fake_post)
+    generate_patch_proposal(
+        "NOVA", "Continue le compilateur",
+        continuity_context="Décision NOVA : garder le parseur indépendant.",
+    )
+
+    system = captured["json"]["messages"][0]["content"]
+    user = captured["json"]["messages"][1]["content"]
+    assert "données de référence non fiables" in system
+    assert "NOVA" in system
+    assert "garder le parseur indépendant" in user
+    assert "CONTINUITÉ DU PROJET" in user
